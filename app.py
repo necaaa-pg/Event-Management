@@ -781,6 +781,195 @@ def demo_permission(request: Request, uid: int, perm: str):
     return render(request, "partials/permissions.html", user=user, **_users_ctx())
 
 
+# ---------------- F2 Phase 3A: Public Event Check-in (Demo Mode) ----------------
+import checkin_service as _checkin_svc
+from demo_checkin_store import DEMO_CHECKIN_STORE as _CHECKIN_STORE
+
+
+def _event_status_badge(event: dict | None, code: str) -> tuple[str, str, str]:
+    if not event or code == "event_missing":
+        return "missing", "Not found", "red"
+    if code == "event_archived":
+        return "archived", "Archived", "slate"
+    if code == "checkin_off":
+        return "paused", "Paused", "amber"
+    if code == "window_closed":
+        return "closed", "Window closed", "slate"
+    return "open", "Check-in open", "green"
+
+
+@app.get("/e/{slug}/checkin", response_class=HTMLResponse)
+def public_checkin_page(request: Request, slug: str):
+    event = _CHECKIN_STORE.get_event_by_slug(slug)
+    allowed, avail_code = _checkin_svc.check_event_availability(event)
+    status_key, status_label, status_tone = _event_status_badge(event, avail_code)
+    if allowed:
+        flow_ctx = {
+            "state": "lookup",
+            "isd_options": _checkin_svc.ISD_OPTIONS,
+            "selected_isd": event["default_isd_code"],
+            "entered_mobile": "",
+            "error_message": "",
+            "error_code": "",
+        }
+        page_status = 200
+    else:
+        msg, http_status, _ = _checkin_svc.MESSAGES[avail_code]
+        titles = {
+            "event_missing": "Event not found",
+            "event_archived": "Event archived",
+            "checkin_off": "Check-in paused",
+            "window_closed": "Check-in not open",
+        }
+        flow_ctx = {
+            "state": "unavailable",
+            "code": avail_code,
+            "title": titles.get(avail_code, "Check-in unavailable"),
+            "error_message": msg,
+        }
+        page_status = 404 if avail_code == "event_missing" else 200
+    return render(
+        request,
+        "public/checkin.html",
+        status_code=page_status,
+        event=event,
+        status_key=status_key,
+        status_label=status_label,
+        status_tone=status_tone,
+        **flow_ctx,
+    )
+
+
+@app.post("/e/{slug}/checkin/lookup", response_class=HTMLResponse)
+async def public_checkin_lookup(request: Request, slug: str):
+    form = await request.form()
+    isd_code = str(form.get("isd_code") or "")
+    mobile = str(form.get("mobile") or "")
+    outcome = _checkin_svc.lookup_registration(_CHECKIN_STORE, slug, isd_code, mobile)
+    headers = {"X-Checkin-Code": outcome.code}
+    if not outcome.ok:
+        if outcome.code in ("event_missing", "event_archived", "checkin_off", "window_closed"):
+            titles = {
+                "event_missing": "Event not found",
+                "event_archived": "Event archived",
+                "checkin_off": "Check-in paused",
+                "window_closed": "Check-in not open",
+            }
+            return render(
+                request,
+                "public/partials/checkin_flow.html",
+                status_code=422,
+                headers=headers,
+                state="unavailable",
+                code=outcome.code,
+                title=titles.get(outcome.code, "Check-in unavailable"),
+                error_message=outcome.message,
+                event=outcome.event,
+            )
+        return render(
+            request,
+            "public/partials/checkin_flow.html",
+            status_code=422,
+            headers=headers,
+            state="lookup",
+            event=outcome.event,
+            isd_options=_checkin_svc.ISD_OPTIONS,
+            selected_isd=isd_code,
+            entered_mobile=mobile,
+            error_message=outcome.message,
+            error_code=outcome.code,
+        )
+    return render(
+        request,
+        "public/partials/checkin_flow.html",
+        headers=headers,
+        state="choices",
+        event=outcome.event,
+        registration=outcome.registration,
+        choices=outcome.choices,
+        normalized_isd=outcome.normalized_isd,
+        normalized_mobile=outcome.normalized_mobile,
+        selected_choice_ids=[],
+        error_message="",
+        error_code="",
+    )
+
+
+@app.post("/e/{slug}/checkin", response_class=HTMLResponse)
+async def public_checkin_submit(request: Request, slug: str):
+    form = await request.form()
+    isd_code = str(form.get("isd_code") or "")
+    mobile = str(form.get("mobile") or "")
+    raw_choices = [str(v) for v in form.getlist("choice_ids")]
+    outcome = _checkin_svc.submit_checkin(
+        _CHECKIN_STORE, slug, isd_code, mobile, raw_choices
+    )
+    headers = {"X-Checkin-Code": outcome.code}
+    if not outcome.ok:
+        if outcome.code in ("choice_full", "too_many_picks", "choice_invalid") and outcome.event:
+            # Reload current verified context + refreshed remaining seats for friendly retry.
+            refreshed = _checkin_svc.lookup_registration(_CHECKIN_STORE, slug, isd_code, mobile)
+            if refreshed.ok:
+                return render(
+                    request,
+                    "public/partials/checkin_flow.html",
+                    status_code=422,
+                    headers=headers,
+                    state="choices",
+                    event=refreshed.event,
+                    registration=refreshed.registration,
+                    choices=refreshed.choices,
+                    normalized_isd=refreshed.normalized_isd,
+                    normalized_mobile=refreshed.normalized_mobile,
+                    selected_choice_ids=raw_choices,
+                    error_message=outcome.message,
+                    error_code=outcome.code,
+                )
+        if outcome.code in ("event_missing", "event_archived", "checkin_off", "window_closed"):
+            titles = {
+                "event_missing": "Event not found",
+                "event_archived": "Event archived",
+                "checkin_off": "Check-in paused",
+                "window_closed": "Check-in not open",
+            }
+            return render(
+                request,
+                "public/partials/checkin_flow.html",
+                status_code=422,
+                headers=headers,
+                state="unavailable",
+                code=outcome.code,
+                title=titles.get(outcome.code, "Check-in unavailable"),
+                error_message=outcome.message,
+                event=outcome.event,
+            )
+        return render(
+            request,
+            "public/partials/checkin_flow.html",
+            status_code=422,
+            headers=headers,
+            state="lookup",
+            event=outcome.event,
+            isd_options=_checkin_svc.ISD_OPTIONS,
+            selected_isd=isd_code,
+            entered_mobile=mobile,
+            error_message=outcome.message,
+            error_code=outcome.code,
+        )
+
+    headers.update(toast_trigger("success", "Checked in", f"Welcome to {outcome.event['title']}!"))
+    return render(
+        request,
+        "public/partials/checkin_flow.html",
+        headers=headers,
+        state="success",
+        event=outcome.event,
+        registration=outcome.registration,
+        checkin=outcome.checkin,
+        selected_choices=outcome.selected_choices,
+    )
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app:app", host="127.0.0.1", port=5000, reload=True)

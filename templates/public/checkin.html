@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "necaa/notifications.html" import alert %}
+
+{% block title %}{% if event %}{{ event.title }} · Check-in{% else %}Event Check-in{% endif %} · NEC AA Events{% endblock %}
+
+{% block body %}
+<div class="min-h-screen bg-base">
+  {# Branded mobile-first header reusing Nickson's NEC AA gradient & typography #}
+  <header class="bg-linear-to-r from-[#1b1c4d] via-[#4b2fa8] to-[#00a3a3] text-white shadow-sm">
+    <div class="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-4">
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="grid size-10 shrink-0 place-items-center rounded-xl border border-white/30 bg-white/10" aria-hidden="true">
+          {{ icon('graduation-cap', 20) }}
+        </span>
+        <div class="min-w-0">
+          <p class="truncate text-sm font-extrabold tracking-tight">NEC Alumni Association</p>
+          <p class="truncate text-xs text-white/70">Event Check-in Desk</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-2xl space-y-4 px-4 py-5">
+    {# Event summary card #}
+    {% if event %}
+    <section class="{{ UI.panel }} overflow-hidden shadow-sm" aria-label="Event details">
+      <div class="bg-linear-to-r from-[#fbfaff] via-[#f0edff] to-[#e6ebff] px-4 py-4 sm:px-7">
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+          <span class="rounded px-2 py-0.5 text-xs font-semibold {{ TONES[event.tone].soft }}">{{ event.chapter }} Chapter</span>
+          <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold {{ TONES[status_tone].soft }}">
+            <span class="size-1.5 rounded-full {{ TONES[status_tone].dot }} {{ 'animate-pulse' if status_key == 'open' else '' }}" aria-hidden="true"></span>
+            {{ status_label }}
+          </span>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-ink">{{ event.title }}</h1>
+      </div>
+
+      <dl class="divide-y divide-edge px-4 text-sm sm:px-7">
+        <div class="flex items-start gap-2.5 py-3">
+          <span class="mt-0.5 text-muted">{{ icon('calendar-days', 16) }}</span>
+          <div>
+            <dt class="sr-only">Date and time</dt>
+            <dd class="font-semibold text-ink">{{ event.date_label }}</dd>
+            <dd class="text-muted">{{ event.time_label }} ({{ event.timezone }})</dd>
+          </div>
+        </div>
+        <div class="flex items-start gap-2.5 py-3">
+          <span class="mt-0.5 text-muted">{{ icon('map-pin', 16) }}</span>
+          <div>
+            <dt class="sr-only">Venue</dt>
+            <dd class="font-semibold text-ink">{{ event.venue }}</dd>
+          </div>
+        </div>
+      </dl>
+
+      {% if event.announcement %}
+      <div class="border-t border-edge px-4 py-3 sm:px-7">
+        <div class="{{ UI.info_banner }} flex items-start gap-2.5 text-sm">
+          <span class="mt-0.5 text-cyan-700">{{ icon('info', 16) }}</span>
+          <p>{{ event.announcement }}</p>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {# Main dynamic HTMX check-in flow container #}
+    <section id="checkin-flow" aria-live="polite">
+      {% include "public/partials/checkin_flow.html" %}
+    </section>
+
+    {# Attendee assistance card #}
+    <section class="{{ UI.panel }} p-4 text-sm" aria-label="Need assistance">
+      <div class="flex items-start gap-3">
+        <span class="grid size-9 shrink-0 place-items-center rounded-full {{ TONES.indigo.soft }}">{{ icon('info', 17) }}</span>
+        <div class="min-w-0">
+          <h2 class="font-bold text-ink">Need help checking in?</h2>
+          <p class="mt-0.5 text-muted">
+            {% if event and event.contact_name %}
+            Please visit the <b>{{ event.contact_name }}</b> desk at the venue, or contact <span class="font-medium text-ink">{{ event.contact_email }}</span>.
+            {% else %}
+            Please speak to a chapter volunteer at the registration desk for assistance.
+            {% endif %}
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="pb-4 text-center text-xs text-muted">
+      <a href="/?tab=dashboard" class="font-semibold text-indigo-800 hover:underline">&larr; Back to NEC AA Events workspace</a>
+    </footer>
+  </main>
+</div>
+{% endblock %}

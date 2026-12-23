@@ -1,0 +1,210 @@
+{% from "necaa/notifications.html" import alert %}
+
+{% if state == 'unavailable' %}
+  {# Event missing, archived, paused, or outside check-in window #}
+  <div class="{{ UI.panel }} space-y-4 p-5 shadow-sm">
+    {% set alert_kind = 'warning' if code in ('checkin_off', 'window_closed') else 'error' %}
+    {{ alert(alert_kind, title or 'Check-in unavailable', error_message) }}
+    {% if code == 'event_missing' %}
+    <div class="flex flex-wrap gap-2">
+      <a href="/?tab=calendar" class="{{ UI.main_button }}">Browse Events</a>
+    </div>
+    {% else %}
+    <p class="text-sm text-muted">If you believe this is a mistake, please check with the volunteer desk at the venue.</p>
+    {% endif %}
+  </div>
+
+{% elif state == 'lookup' %}
+  {# Step 1: ISD country code + registered mobile number #}
+  <div class="{{ UI.panel }} space-y-4 p-5 shadow-sm">
+    <div>
+      <p class="{{ UI.eyebrow }}">Step 1 of {{ '2' if event.allow_choices else '2' }}</p>
+      <h2 class="mt-1 text-xl font-bold text-ink">Verify your registration</h2>
+      <p class="mt-1 text-sm text-muted">Enter the country code and mobile number used when registering for this event.</p>
+    </div>
+
+    {% if error_message %}
+    {{ alert('warning' if error_code in ('already_checked_in', 'window_closed', 'checkin_off') else 'error', 'Unable to continue', error_message) }}
+    {% endif %}
+
+    <form id="checkin-lookup-form"
+          hx-post="/e/{{ event.slug }}/checkin/lookup"
+          hx-target="#checkin-flow"
+          hx-swap="innerHTML"
+          hx-disabled-elt="find button[type=submit]"
+          novalidate
+          class="space-y-4">
+      <div>
+        <label for="checkin-isd" class="mb-1 block text-sm font-semibold text-ink">
+          Country code (ISD) <span class="text-red-700" aria-hidden="true">*</span>
+        </label>
+        <select id="checkin-isd" name="isd_code" class="{{ UI.field }}" aria-required="true">
+          {% for code_val, code_label in isd_options %}
+          <option value="{{ code_val }}" {{ 'selected' if (selected_isd or event.default_isd_code) == code_val }}>{{ code_label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="checkin-mobile" class="mb-1 block text-sm font-semibold text-ink">
+          Registered mobile number <span class="text-red-700" aria-hidden="true">*</span>
+        </label>
+        <input id="checkin-mobile"
+               name="mobile"
+               type="tel"
+               inputmode="tel"
+               autocomplete="tel-national"
+               value="{{ entered_mobile or '' }}"
+               placeholder="e.g. 98765 43210"
+               aria-required="true"
+               {% if error_code == 'invalid_input' %}aria-invalid="true"{% endif %}
+               class="{{ UI.field }}" />
+        <p class="mt-1 text-xs text-muted">Spaces, hyphens and brackets are removed automatically. Leading zeros are preserved.</p>
+      </div>
+
+      <button type="submit" class="{{ UI.main_button }} w-full">
+        <span class="nec-ind-hide inline-flex items-center gap-2">{{ icon('shield-check', 17) }}Verify Registration</span>
+        <span class="nec-ind items-center gap-2" role="status">{{ icon('loader-circle', 17, 'nec-spin') }}Verifying&hellip;</span>
+      </button>
+    </form>
+  </div>
+
+{% elif state == 'choices' %}
+  {# Step 2: Choices (if enabled) or direct confirmation #}
+  {% set max_sel = event.max_selections if event.allow_choices else 0 %}
+  <div class="{{ UI.panel }} space-y-4 p-5 shadow-sm"
+       x-data="{ picked: [{% for cid in selected_choice_ids %}'{{ cid }}'{{ ',' if not loop.last }}{% endfor %}], maxSel: {{ max_sel }}, toggle(val) { const i = this.picked.indexOf(val); if (i >= 0) { this.picked.splice(i, 1); } else if (this.maxSel === 1) { this.picked = [val]; } else if (this.maxSel === 0 || this.picked.length < this.maxSel) { this.picked.push(val); } } }">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <p class="{{ UI.eyebrow }}">Step 2 of 2</p>
+        <h2 class="mt-1 text-xl font-bold text-ink">Welcome, {{ registration.display_name }}!</h2>
+        <p class="mt-1 text-sm text-muted">
+          Batch {{ registration.batch }} &middot; {{ registration.dept }} &middot;
+          <span class="font-mono text-ink">{{ normalized_isd }} {{ normalized_mobile }}</span>
+        </p>
+      </div>
+      <span class="inline-flex items-center gap-1.5 rounded-full {{ TONES.green.soft }} px-2.5 py-1 text-xs font-bold">
+        {{ icon('circle-check', 14) }} Verified
+      </span>
+    </div>
+
+    {% if error_message %}
+    {{ alert('warning' if error_code in ('choice_full', 'too_many_picks') else 'error', 'Could not complete check-in', error_message) }}
+    {% endif %}
+
+    <form id="checkin-confirm-form"
+          hx-post="/e/{{ event.slug }}/checkin"
+          hx-target="#checkin-flow"
+          hx-swap="innerHTML"
+          hx-disabled-elt="find button[type=submit]"
+          class="space-y-4">
+      <input type="hidden" name="isd_code" value="{{ normalized_isd }}" />
+      <input type="hidden" name="mobile" value="{{ normalized_mobile }}" />
+
+      {% if event.allow_choices and choices %}
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-ink">Select your activity choice{{ 's' if max_sel > 1 else '' }}</h3>
+            {% if max_sel > 0 %}
+            <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-900">
+              <span x-text="picked.length">0</span> / {{ max_sel }} selected
+            </span>
+            {% endif %}
+          </div>
+
+          {% for c in choices %}
+          {% set full = c.is_full %}
+          {% set pct = (c.taken / c.capacity * 100)|round|int if c.capacity > 0 else 100 %}
+          <label class="block rounded-xl border p-3.5 transition-colors {{ 'border-edge bg-base opacity-60' if full else 'cursor-pointer border-edge bg-panel hover:border-indigo-400 hover:bg-indigo-50/40' }}"
+                 :class="picked.includes('{{ c.id }}') ? 'border-indigo-400 bg-indigo-50/40' : ''">
+            <div class="flex items-start gap-3">
+              <input type="{{ 'radio' if max_sel == 1 else 'checkbox' }}"
+                     name="choice_ids"
+                     value="{{ c.id }}"
+                     {% if full %}disabled{% endif %}
+                     :checked="picked.includes('{{ c.id }}')"
+                     @change="toggle('{{ c.id }}')"
+                     class="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)]" />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-bold text-ink">{{ c.title }}</span>
+                  {% if full %}
+                  <span class="rounded-full {{ TONES.red.soft }} px-2 py-0.5 text-xs font-bold">Full</span>
+                  {% elif c.remaining <= 3 %}
+                  <span class="rounded-full {{ TONES.amber.soft }} px-2 py-0.5 text-xs font-bold">{{ c.remaining }} left</span>
+                  {% else %}
+                  <span class="rounded-full {{ TONES.green.soft }} px-2 py-0.5 text-xs font-bold">{{ c.remaining }} seats left</span>
+                  {% endif %}
+                </div>
+                {% if c.tagline %}
+                <p class="mt-0.5 text-xs text-muted">{{ c.tagline }}</p>
+                {% endif %}
+                <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-base" role="progressbar" aria-label="{{ c.title }} seats filled" aria-valuenow="{{ c.taken }}" aria-valuemin="0" aria-valuemax="{{ c.capacity }}">
+                  <div class="h-full rounded-full {{ TONES['red' if full else c.tone].bar }}" style="width: {{ pct if pct <= 100 else 100 }}%"></div>
+                </div>
+              </div>
+            </div>
+          </label>
+          {% endfor %}
+
+          <p class="text-xs text-muted">
+            {% if max_sel > 0 %}You may choose up to {{ max_sel }} option{{ 's' if max_sel > 1 else '' }}. Seats are re-checked when you submit.{% endif %}
+          </p>
+        </div>
+      {% else %}
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+          <p class="font-bold">Ready for direct check-in</p>
+          <p class="mt-1">No activity selection is needed for this event. Tap below to confirm your arrival.</p>
+        </div>
+      {% endif %}
+
+      <div class="flex flex-col-reverse gap-2 pt-1 sm:flex-row justify-between">
+        <a href="/e/{{ event.slug }}/checkin" class="{{ UI.ghost }}">Use another number</a>
+        <button type="submit" class="{{ UI.main_button }}">
+          <span class="nec-ind-hide inline-flex items-center gap-2">{{ icon('check', 17) }}Confirm Check-in</span>
+          <span class="nec-ind items-center gap-2" role="status">{{ icon('loader-circle', 17, 'nec-spin') }}Checking in&hellip;</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+{% elif state == 'success' %}
+  {# Step 3: Confirmation state #}
+  <div class="{{ UI.panel }} space-y-4 p-5 shadow-sm" role="status">
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
+      <div class="flex items-start gap-3">
+        <span class="mt-0.5 text-emerald-700">{{ icon('circle-check', 24) }}</span>
+        <div class="min-w-0">
+          <h2 class="text-xl font-extrabold">Check-in confirmed!</h2>
+          <p class="mt-1 text-sm">Welcome, <b>{{ registration.display_name }}</b>. You're all set for <b>{{ event.title }}</b>.</p>
+        </div>
+      </div>
+    </div>
+
+    <dl class="divide-y divide-edge rounded-xl border border-edge bg-base px-4 text-sm">
+      <div class="flex items-center justify-between gap-2 py-2.5">
+        <dt class="text-muted">Event</dt>
+        <dd class="font-semibold text-ink text-right">{{ event.title }}</dd>
+      </div>
+      <div class="flex items-center justify-between gap-2 py-2.5">
+        <dt class="text-muted">Reference ID</dt>
+        <dd class="font-mono font-semibold text-ink">#CHK-{{ checkin.id }}</dd>
+      </div>
+      {% if selected_choices %}
+      <div class="py-2.5">
+        <dt class="mb-1.5 text-muted">Selected choices</dt>
+        <dd class="flex flex-wrap gap-1.5">
+          {% for c in selected_choices %}
+          <span class="rounded px-2 py-0.5 text-xs font-semibold {{ TONES[c.tone].soft }}">{{ c.title }}</span>
+          {% endfor %}
+        </dd>
+      </div>
+      {% endif %}
+    </dl>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <p class="text-xs text-muted">Your attendance has been recorded.</p>
+      <a href="/e/{{ event.slug }}/checkin" class="{{ UI.ghost }}">{{ icon('rotate-ccw', 15) }}Check in another attendee</a>
+    </div>
+  </div>
+{% endif %}
