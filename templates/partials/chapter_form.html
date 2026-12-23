@@ -1,0 +1,25 @@
+{% from "necaa/forms.html" import form_shell, field, select_field, error_summary, submit_button %}
+{% set labels = {'name': 'Chapter name', 'country': 'Country', 'city': 'City', 'timezone': 'Timezone', 'default_isd_code': 'Default country code', 'contact_name': 'Contact name', 'contact_whatsapp': 'WhatsApp number', 'contact_email': 'Contact email'} %}
+{% call form_shell('chapter-form', ('hx-post="' ~ action_url ~ '" hx-target="#chapter-form-content" hx-swap="innerHTML"'), 'Chapter form') %}
+  {{ error_summary(errors, labels) }}
+  {% if editing %}
+  <div data-nec-field>
+    <label for="chapter-name" class="mb-1 block text-sm font-semibold">Chapter name</label>
+    <input id="chapter-name" name="name" type="text" value="{{ values.get('name', '') }}" class="{{ UI.field }} bg-base" readonly aria-describedby="chapter-name-error" />
+    <p id="chapter-name-error" data-nec-error aria-live="polite" class="mt-1 flex items-start gap-1 text-sm font-medium text-red-700" {% if not errors.get('name') %}hidden{% endif %}>{{ icon('circle-alert', 14, 'mt-0.5') }}<span data-nec-error-text>{{ errors.get('name', '') }}</span></p>
+  </div>
+  {% else %}
+    {{ field('name', 'Chapter name', value=values.get('name'), error=errors.get('name'), required=True, maxlength=60, placeholder='e.g. Colombo') }}
+  {% endif %}
+  {{ field('country', 'Country', value=values.get('country'), error=errors.get('country'), required=True) }}
+  {{ field('city', 'City', value=values.get('city'), error=errors.get('city'), required=True) }}
+  {{ select_field('timezone', 'Timezone', timezones, values.get('timezone'), errors.get('timezone'), True) }}
+  {{ field('default_isd_code', 'Default country code', value=values.get('default_isd_code'), error=errors.get('default_isd_code'), required=True, placeholder='+91', pattern='\\+\\d{1,4}', pattern_msg='Enter a country code such as +91.') }}
+  {{ field('contact_name', 'Contact name', value=values.get('contact_name'), error=errors.get('contact_name'), required=True) }}
+  {{ field('contact_whatsapp', 'WhatsApp number', value=values.get('contact_whatsapp'), error=errors.get('contact_whatsapp'), required=True, placeholder='+9000000006') }}
+  {{ field('contact_email', 'Contact email', 'email', values.get('contact_email'), errors.get('contact_email'), True, pattern='[^@\\s]+@[^@\\s]+\\.[^@\\s]+', pattern_msg='Enter a valid email address.') }}
+  <div class="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+    <button type="button" class="{{ UI.ghost }}" data-modal-close>Cancel</button>
+    {{ submit_button('Save chapter', 'Saving chapter', 'check') }}
+  </div>
+{% endcall %}

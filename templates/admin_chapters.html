@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "necaa/modals.html" import form_modal, modal_button %}
+{% block title %}Chapters · NEC AA Events{% endblock %}
+{% block body %}
+<main class="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div><p class="text-xs font-bold tracking-[.16em] text-indigo-800 uppercase">Association settings</p><h1 class="mt-1 text-2xl font-extrabold tracking-tight">Chapters</h1><p class="text-muted">Manage association-owned chapters and their contacts.</p></div>
+    {{ modal_button('chapter-modal', 'New chapter', 'primary', 'plus') }}
+  </div>
+  {% include 'partials/chapters_region.html' %}
+</main>
+{{ form_modal('chapter-modal', 'New chapter', '/admin/chapters/new', 'Create an active chapter for the association.', 'md') }}
+{% endblock %}

@@ -1,17 +1,7 @@
 """Server-side checks for every endpoint using FastAPI TestClient:  pytest -q"""
 import re
 
-import pytest
-from fastapi.testclient import TestClient
-
-from app import app
-
 H = {"HX-Request": "true"}
-
-
-@pytest.fixture()
-def client():
-    return TestClient(app)
 
 
 def test_index_and_tabs_render_without_cdn_or_duplicate_ids(client):

@@ -1,17 +1,26 @@
 """Realistic NEC Alumni Association sample data for the component demo. Replace with real queries in production."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, time, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 TODAY = date.today()
 CHAPTERS = [
-    {"name": "Global", "code": "GL", "color": "bg-indigo-100 text-indigo-800"},
-    {"name": "Chennai", "code": "CH", "color": "bg-cyan-100 text-cyan-900"},
-    {"name": "Singapore", "code": "SG", "color": "bg-fuchsia-100 text-fuchsia-800"},
-    {"name": "Bangalore", "code": "BL", "color": "bg-emerald-100 text-emerald-900"},
-    {"name": "Dubai", "code": "DX", "color": "bg-amber-100 text-amber-900"},
+    {"id": 1, "name": "Global", "code": "GL", "color": "bg-indigo-100 text-indigo-800", "country": "International", "city": "Online", "timezone": "UTC", "default_isd_code": "+91", "contact_name": "Maya Rao", "contact_whatsapp": "+9000000001", "contact_email": "maya.rao@example.com", "is_active": True},
+    {"id": 2, "name": "Chennai", "code": "CH", "color": "bg-cyan-100 text-cyan-900", "country": "India", "city": "Chennai", "timezone": "Asia/Kolkata", "default_isd_code": "+91", "contact_name": "Arun Kumar", "contact_whatsapp": "+9000000002", "contact_email": "arun.kumar@example.com", "is_active": True},
+    {"id": 3, "name": "Singapore", "code": "SG", "color": "bg-fuchsia-100 text-fuchsia-800", "country": "Singapore", "city": "Singapore", "timezone": "Asia/Singapore", "default_isd_code": "+65", "contact_name": "Nisha Lim", "contact_whatsapp": "+9000000003", "contact_email": "nisha.lim@example.com", "is_active": True},
+    {"id": 4, "name": "Bangalore", "code": "BL", "color": "bg-emerald-100 text-emerald-900", "country": "India", "city": "Bangalore", "timezone": "Asia/Kolkata", "default_isd_code": "+91", "contact_name": "Vikram Shah", "contact_whatsapp": "+9000000004", "contact_email": "vikram.shah@example.com", "is_active": True},
+    {"id": 5, "name": "Dubai", "code": "DX", "color": "bg-amber-100 text-amber-900", "country": "United Arab Emirates", "city": "Dubai", "timezone": "Asia/Dubai", "default_isd_code": "+971", "contact_name": "Sara Ahmed", "contact_whatsapp": "+9000000005", "contact_email": "sara.ahmed@example.com", "is_active": True},
 ]
-CHAPTER_NAMES = [c["name"] for c in CHAPTERS if c["name"] != "Global"]
+CHAPTER_NAMES = []
+
+
+def refresh_chapter_names() -> None:
+    """Refresh the shared filter options without replacing their list identity."""
+    CHAPTER_NAMES[:] = [c["name"] for c in CHAPTERS if c["is_active"] and c["name"] != "Global"]
+
+
+refresh_chapter_names()
 DEPARTMENTS = ["CSE", "ECE", "EEE", "Mechanical", "Civil", "IT"]
 FOCUS_GROUPS = ["AI & Tech", "Entrepreneurship", "Mentorship", "Sustainability"]
 VERIFICATION_STATUSES = ["Verified", "Pending", "Unverified"]
@@ -47,6 +56,33 @@ EVENTS = [
      "description": "Annual chapter reunion celebrating NEC alumni milestones and scholarships.",
      "date": _d(-12), "deadline": _d(-13), "cap": 120, "reg": 118, "checked": 109, "image": "", "tone": "violet", "cancelled": False},
 ]
+
+
+def _add_event_admin_defaults(event: dict) -> None:
+    chapter = next((c for c in CHAPTERS if c["name"] == event["chapter"]), CHAPTERS[0])
+    event_date = event["date"].date()
+    try:
+        zone = ZoneInfo(chapter["timezone"])
+    except ZoneInfoNotFoundError:
+        # Keep the demo importable on Windows without silently adding a package.
+        # event_logic reports this condition for real conversions/tests.
+        zone = timezone.utc
+    opens = datetime.combine(event_date, time.min, zone).astimezone(timezone.utc)
+    closes = datetime.combine(event_date, time(17, 0), zone).astimezone(timezone.utc) + timedelta(hours=2)
+    event.update({
+        "slug": event["title"].lower().replace(" ", "-").replace("&", "and"),
+        "status": "published", "party_mode": "with_family", "visibility": "chapter",
+        "allow_choices": True, "max_selections": 1, "allow_spot_registration": False,
+        "timezone": chapter["timezone"], "isd_code": chapter["default_isd_code"],
+        "start_time": event["date"].strftime("%H:%M"), "end_time": "17:00",
+        "checkin_open": True, "checkin_opens_at": opens, "checkin_closes_at": closes,
+        "created_by": event["organizer"],
+    })
+
+
+for _event in EVENTS:
+    _add_event_admin_defaults(_event)
+
 REGISTERED_EVENT_IDS: set[int] = {6}  # events the signed-in user is already registered for
 
 

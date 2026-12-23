@@ -7,7 +7,7 @@
     "build:css": "tailwindcss -i assets/css/input.css -o static/css/necaa-components.css --minify",
     "watch:css": "tailwindcss -i assets/css/input.css -o static/css/necaa-components.css --watch",
     "build": "npm run assets && npm run build:css",
-    "test": "python3 -m pytest -q tests && npm run test:behavior",
+    "test": "python -m pytest -q tests && npm run test:behavior",
     "test:behavior": "node tests/behavior.mjs"
   },
   "dependencies": {

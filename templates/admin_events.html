@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div><p class="text-xs font-bold tracking-[.16em] text-indigo-800 uppercase">Event administration</p><h1 class="mt-1 text-2xl font-extrabold tracking-tight">Events</h1><p class="text-muted">Create, review and publish chapter events.</p></div>
+    <a href="/admin/events/new" class="{{ UI.main_button }}">{{ icon('plus', 16) }} New event</a>
+  </div>
+  <section class="{{ UI.panel }} overflow-x-auto" id="events-admin-region">
+    <table class="w-full min-w-[62rem] text-left text-sm">
+      <caption class="sr-only">Events administration</caption>
+      <thead class="border-b border-edge bg-base text-xs font-bold tracking-wide text-muted uppercase"><tr><th class="px-3 py-3">Event</th><th class="px-3 py-3">Chapter</th><th class="px-3 py-3">Date</th><th class="px-3 py-3">Status</th><th class="px-3 py-3">Flags</th><th class="px-3 py-3 text-right">Actions</th></tr></thead>
+      <tbody class="divide-y divide-edge">
+      {% for event in events %}
+        {% set tone = {'draft': 'amber', 'published': 'green', 'archived': 'slate'}.get(event.status, 'slate') %}
+        <tr class="hover:bg-indigo-50/50">
+          <td class="px-3 py-3"><div class="font-semibold">{{ event.title }}</div><div class="text-xs text-muted">{{ event.venue }}</div></td>
+          <td class="px-3 py-3">{{ event.chapter }}</td>
+          <td class="px-3 py-3 whitespace-nowrap">{{ event.date.strftime('%d %b %Y') }}<div class="text-xs text-muted">{{ fmt_tz(event.date, event.timezone) }}</div></td>
+          <td class="px-3 py-3"><span class="rounded-full px-2 py-1 text-xs font-semibold {{ TONES[tone].soft }}">{{ event.status|capitalize }}</span></td>
+          <td class="px-3 py-3 text-xs text-muted">{{ event.party_mode|replace('_', ' ')|title }} · {{ 'Choices' if event.allow_choices else 'No choices' }} · max {{ event.max_selections }} · {{ 'Spot registration' if event.allow_spot_registration else 'No spot registration' }}</td>
+          <td class="px-3 py-3"><div class="flex flex-wrap justify-end gap-1.5">
+            {% if event.status != 'archived' %}<a href="/admin/events/{{ event.id }}/edit" class="{{ UI.ghost }} min-h-9 px-2.5 text-xs">Edit</a>{% endif %}
+            <form method="post" action="/admin/events/{{ event.id }}/clone"><button class="{{ UI.ghost }} min-h-9 px-2.5 text-xs" type="submit">Clone</button></form>
+            {% if event.status == 'draft' %}<form method="post" action="/admin/events/{{ event.id }}/publish"><button class="{{ UI.main_button }} min-h-9 px-2.5 text-xs" type="submit">Publish</button></form>{% elif event.status == 'published' %}<form method="post" action="/admin/events/{{ event.id }}/unpublish"><button class="{{ UI.ghost }} min-h-9 px-2.5 text-xs" type="submit">Unpublish</button></form>{% endif %}
+            {% if event.status != 'archived' %}<form method="post" action="/admin/events/{{ event.id }}/archive"><button class="{{ UI.danger }} min-h-9 px-2.5 text-xs" type="submit">Archive</button></form>{% endif %}
+          </div></td>
+        </tr>
+      {% else %}<tr><td colspan="6" class="px-3 py-8 text-center text-muted">No events in your scope.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</main>
+{% endblock %}

@@ -45,8 +45,19 @@ Using a new Lucide icon: add its name to `scripts/ICONS.txt`, run `npm run asset
 ## Tests
 
 ```bash
-pip install pytest && npm install
+pip install -r requirements-dev.txt && npm install
 npm test             # 7 endpoint tests (pytest) + 25 browser-behaviour checks (Alpine/HTMX in jsdom)
+```
+
+### Test harness
+
+The shared pytest harness resets all in-memory demo state before every test and provides
+HX-request, viewer-role, response assertion, and valid fake-form fixtures/helpers.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q tests
+REVERSE_TESTS=1 python -m pytest -q tests
 ```
 
 ## Add the components to the main application
@@ -62,3 +73,19 @@ npm test             # 7 endpoint tests (pytest) + 25 browser-behaviour checks (
 6. Replace the demo routes in `app.py` with real queries. Each demo endpoint documents the response the components expect (see docs).
 
 Notes: add your CSRF token to HTMX requests (e.g. `hx-headers` on `<body>`) as you do for other forms. `app.py`/`demo_data.py` are demo-only.
+
+## Errors and logging
+
+Expected refusals use one error family: `DomainError` (400), `NotFoundError` (404),
+`ScopeDeniedError` (403), `ConflictError` (409), `CheckinError` (409), and
+`SyncError`/`ExternalServiceError` (502). To add a refusal: add its public wording
+to `messages.py`, raise the appropriate error with safe ID/count context, and add
+a route test. Logs are written to `logs/app.log` with five rotating backups and to
+the console by default. `NECAA_LOG_LEVEL` changes the level and `NECAA_LOG_DIR`
+changes the directory (an empty value disables the file). Useful searches include
+`event=12`, `refused`, and `ERROR`. Request logs contain paths and safe user IDs
+and roles only; names, emails, phone numbers, and request bodies are not logged.
+
+## Event administration (B1)
+
+The `/admin/events` page provides scoped event CRUD, cloning, draft/published/archived lifecycle actions, and preset-backed registration flags. Event timezone conversion uses Python `zoneinfo`; on Windows, install the optional `tzdata` package if the host does not provide timezone data.

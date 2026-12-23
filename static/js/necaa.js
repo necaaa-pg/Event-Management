@@ -124,6 +124,8 @@
   document.addEventListener('nec:toast', function (e) { if (window.necToast) window.necToast(e.detail.type, e.detail.title, e.detail.message, { timeout: e.detail.timeout, actionLabel: e.detail.actionLabel, actionHref: e.detail.actionHref }) })
   document.addEventListener('htmx:responseError', function (e) {
     if (!window.necToast) return
+    var trigger = e.detail.xhr && e.detail.xhr.getResponseHeader && e.detail.xhr.getResponseHeader('HX-Trigger')
+    if (trigger && trigger.indexOf('nec:toast') !== -1) return
     var st = e.detail.xhr && e.detail.xhr.status
     if (st === 403) window.necToast('error', 'Permission denied', 'You do not have permission to perform this action.')
     else window.necToast('error', 'Something went wrong', 'The server responded with ' + st + '. Please try again.')

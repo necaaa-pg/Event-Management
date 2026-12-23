@@ -1,0 +1,35 @@
+{% from "necaa/forms.html" import field, select_field, textarea_field, checkbox_field, submit_button, error_summary %}
+<form id="admin-event-form" method="post" action="{{ action_url }}" class="space-y-4"{% if request.headers.get('HX-Request') %} hx-post="{{ action_url }}" hx-target="#admin-event-form" hx-swap="outerHTML"{% endif %} x-data="{ preset: '', presetValues: {{ presets|tojson }}, applyPreset() { const p = this.presetValues[this.preset] || {}; for (const [key, value] of Object.entries(p)) { const el = this.$refs[key]; if (!el) continue; if (el.type === 'checkbox') el.checked = !!value; else el.value = value; } } }">
+  {{ error_summary(errors, {'title':'Event title','chapter':'Chapter','type':'Category','date':'Event date','venue':'Venue','cap':'Capacity','party_mode':'Party mode','visibility':'Visibility','timezone':'Timezone','isd_code':'Country code','start_time':'Start time','end_time':'End time'}, 'ae-') }}
+  <div class="grid gap-4 sm:grid-cols-2">
+    {{ field('title', 'Event title', value=values.get('title'), error=errors.get('title'), required=True, id='ae-title', maxlength=120) }}
+    {{ field('slug', 'Slug', value=values.get('slug'), error=errors.get('slug'), required=False, id='ae-slug', help='Editable while the event is a draft.') }}
+    {{ select_field('chapter', 'Chapter', chapters, values.get('chapter'), errors.get('chapter'), True, id='ae-chapter') }}
+    {{ select_field('type', 'Category', event_types, values.get('type'), errors.get('type'), True, id='ae-type') }}
+    {{ field('date', 'Event date', 'date', values.get('date').isoformat() if values.get('date') is not string and values.get('date') else values.get('date'), errors.get('date'), True, id='ae-date') }}
+    {{ field('venue', 'Venue', value=values.get('venue'), error=errors.get('venue'), required=True, id='ae-venue') }}
+    {{ field('cap', 'Capacity', 'number', values.get('cap', '100'), errors.get('cap'), True, min=10, max=2000, id='ae-cap') }}
+    {{ select_field('party_mode', 'Who can attend', [['alumni_only','Alumni only'],['with_spouse','With spouse'],['with_family','With family']], values.get('party_mode','with_family'), errors.get('party_mode'), True, id='ae-party') }}
+    {{ select_field('visibility', 'Visibility', [['chapter','Chapter'],['global','Global']], values.get('visibility','chapter'), errors.get('visibility'), True, id='ae-visibility') }}
+    {{ select_field('timezone', 'Timezone', timezones, values.get('timezone'), errors.get('timezone'), True, id='ae-timezone') }}
+    {{ field('isd_code', 'Country code', value=values.get('isd_code'), error=errors.get('isd_code'), required=True, id='ae-isd', placeholder='+91', pattern='\+\d{1,4}') }}
+    {{ field('start_time', 'Start time', 'time', values.get('start_time'), errors.get('start_time'), False, id='ae-start') }}
+    {{ field('end_time', 'End time', 'time', values.get('end_time'), errors.get('end_time'), False, id='ae-end') }}
+  </div>
+  {{ textarea_field('description', 'Description', values.get('description'), errors.get('description'), False, id='ae-description') }}
+  <div class="rounded-lg border border-edge bg-base p-3" x-data>
+    <label for="ae-preset" class="mb-1 block text-sm font-semibold">Preset</label>
+    <select id="ae-preset" class="{{ UI.field }}" x-model="preset" @change="applyPreset()"><option value="">Custom</option>{% for key in presets if key != 'custom' %}<option value="{{ key }}">{{ key|replace('_',' ')|title }}</option>{% endfor %}</select>
+    <div class="mt-3 grid gap-3 sm:grid-cols-3">
+      <label class="flex items-center gap-2 text-sm"><input x-ref="allow_choices" type="checkbox" name="allow_choices" value="yes" {% if values.get('allow_choices', True) %}checked{% endif %} class="size-4"> Allow choices</label>
+      <label class="flex items-center gap-2 text-sm"><input x-ref="allow_spot_registration" type="checkbox" name="allow_spot_registration" value="yes" {% if values.get('allow_spot_registration') %}checked{% endif %} class="size-4"> Spot registration</label>
+      <label class="flex items-center gap-2 text-sm"><input x-ref="checkin_open" type="checkbox" name="checkin_open" value="yes" {% if values.get('checkin_open', True) %}checked{% endif %} class="size-4"> Check-in open</label>
+    </div>
+    <div class="mt-3 grid gap-4 sm:grid-cols-3">
+      {{ field('max_selections', 'Maximum selections', 'number', values.get('max_selections', 1), errors.get('max_selections'), True, min=1, id='ae-max') }}
+      {{ field('checkin_opens_at', 'Check-in opens', 'datetime-local', values.get('checkin_opens_at'), errors.get('checkin_opens_at'), False, id='ae-checkin-open') }}
+      {{ field('checkin_closes_at', 'Check-in closes', 'datetime-local', values.get('checkin_closes_at'), errors.get('checkin_closes_at'), False, id='ae-checkin-close') }}
+    </div>
+  </div>
+  <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><a href="/admin/events" class="{{ UI.ghost }}">Cancel</a>{{ submit_button('Save event', 'Saving…', 'check') }}</div>
+</form>
